@@ -1,4 +1,4 @@
-# AI-Assisted Production Cloud Deployment Platform
+# AWS CI/CD Deployment Platform with Terraform & Docker
 
 Containerized Flask application deployed on AWS using Docker, Terraform, GitHub Actions CI/CD, and secure OIDC-based authentication.
 
