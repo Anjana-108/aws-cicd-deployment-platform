@@ -1,94 +1,111 @@
-# AWS CI/CD Deployment Platform with Terraform & Docker
+# AWS CI/CD Deployment Platform
 
-Containerized Flask application deployed on AWS using Docker, Terraform, GitHub Actions CI/CD, and secure OIDC-based authentication.
+A containerized Flask application deployed on AWS using Docker, Terraform, GitHub Actions, Amazon ECR, Amazon EC2 and AWS Systems Manager (SSM). The project demonstrates CI validation, manually triggered deployment, infrastructure as code, and short-lived GitHub-to-AWS authentication through OIDC.
 
-## How it works
+## Architecture
 
-```text
-git push → CI: build image, run it, test /health
-manual run → CD: assume AWS role via OIDC → build arm64 image → push to ECR → deploy to EC2 via SSM
+```mermaid
+flowchart LR
+    A[Git push or pull request] --> B[GitHub Actions CI]
+    B --> C[Build Docker image]
+    C --> D[Run container and test /health]
+    E[Manual workflow_dispatch] --> F[GitHub OIDC]
+    F --> G[AWS IAM role]
+    G --> H[Build ARM64 image with QEMU and Buildx]
+    H --> I[Amazon ECR]
+    I --> J[Amazon EC2]
+    G --> K[AWS Systems Manager]
+    K --> J
+    J --> L[Flask application :5000]
+    J --> M[CloudWatch EC2 CPU alarm and log group]
 ```
 
-| Part | Detail |
+**CI flow:** pushes and pull requests targeting `main` build the Docker image, run the container, and validate the `/health` endpoint.
+
+**Deployment flow:** a manually started `workflow_dispatch` workflow authenticates to AWS using GitHub OIDC, builds an ARM64 image using QEMU and Docker Buildx, pushes it to ECR, and runs deployment commands on EC2 through SSM.
+
+## Technology stack
+
+| Area | Implementation |
 |---|---|
-| App | Flask, `/` and `/health` endpoints, port 5000 |
-| Container | `python:3.12-slim` Docker image |
-| CI | On push and PR to `main`: builds the image, runs the container, `curl --fail /health` |
-| CD | Manual (`workflow_dispatch`): OIDC login, arm64 build with QEMU/Buildx, push to ECR, deploy over SSM |
-| Registry | Amazon ECR |
-| Compute | EC2 `t4g.small` (Amazon Linux 2023, arm64), ap-south-1 |
-| Infrastructure | Terraform |
+| Application | Python, Flask; `/` and `/health` endpoints |
+| Containerization | Docker, `python:3.12-slim` |
+| CI | GitHub Actions; build, run and health-check validation |
+| Deployment | GitHub Actions manual workflow (`workflow_dispatch`) |
+| Image registry | Amazon ECR |
+| Compute | EC2 `t4g.small`, Amazon Linux 2023, ARM64 |
+| Deployment access | AWS Systems Manager (SSM), no SSH |
+| Infrastructure as code | Terraform |
+| Identity and access | GitHub OIDC, AWS IAM roles and scoped policies |
+| Monitoring resources | CloudWatch log group (7-day retention) and EC2 CPU alarm (>70%) |
+| AWS Region | `ap-south-1` (Mumbai) |
 
-## Security
+## Security design
 
-- **OIDC, no long-lived keys.** The CD workflow assumes `ai-cloud-github-actions-role` through GitHub's OIDC provider. The trust policy only accepts tokens from this repo's `main` branch.
-- **Scoped pipeline permissions.** The role can push images to this one ECR repository and run `ssm:SendCommand` with the `AWS-RunShellScript` document on this one instance.
-- **No SSH.** The instance has no key pair and no port 22. Access is through SSM Session Manager, using an EC2 role with `AmazonSSMManagedInstanceCore` and ECR read-only access.
-- **Network.** The security group allows inbound TCP 5000 only.
+- **OIDC authentication:** the deployment workflow assumes the `ai-cloud-github-actions-role` using GitHub's OIDC provider. The role trust policy restricts access to this repository's `main` branch; no long-lived AWS access keys are stored in GitHub.
+- **Scoped deployment permissions:** the workflow role can push to the project's ECR repository and call `ssm:SendCommand` using `AWS-RunShellScript` on the intended EC2 instance.
+- **No SSH access:** the instance has no EC2 key pair and the security group does not open port 22. Deployment commands are sent through SSM Session Manager.
+- **Instance permissions:** the EC2 role includes `AmazonSSMManagedInstanceCore` and ECR read-only access.
+- **Network exposure:** the security group allows inbound TCP port 5000 only.
 
-The OIDC identity provider was created manually in IAM. The role and its policies are in Terraform.
+The GitHub OIDC identity provider was created manually in IAM. The project Terraform configuration defines the deployment role, trust policy and related policies.
 
-## Infrastructure (Terraform)
+## Infrastructure managed with Terraform
 
-The Terraform in [`terraform/`](terraform/) defines:
-
-- ECR repository
-- EC2 IAM role, policy attachments and instance profile
-- Security group (TCP 5000 only)
-- EC2 instance (`t4g.small`, arm64)
-- CloudWatch log group `/ai-cloud/app` (7-day retention)
-- CloudWatch alarm on EC2 CPU above 70%
-- GitHub Actions IAM role with its OIDC trust policy and scoped policies
+The `terraform/` directory defines the ECR repository, EC2 instance and instance profile, IAM roles and policy attachments, security group, CloudWatch log group, CloudWatch CPU alarm, and GitHub Actions OIDC role and scoped policies.
 
 ## Failure test and recovery
 
-I stopped the running container through SSM to simulate a failure, confirmed the outage, then restarted it and verified recovery.
+I stopped the running container through SSM to simulate a service failure, confirmed that the application became unreachable, restarted the container manually, and verified that the health endpoint recovered.
 
-| Step | Evidence |
+| Test stage | Evidence |
 |---|---|
-| 1. Stop and start the container | [View](docs/screenshots/failure-1-container-stopped.png) |
-| 2. App unreachable (`ERR_CONNECTION_REFUSED`) | [View](docs/screenshots/failure-2-service-unreachable.png) |
-| 3. `/health` returns healthy again | [View](docs/screenshots/failure-3-service-recovered.png) |
+| Container stopped and started | [Screenshot](docs/screenshots/failure-1-container-stopped.png) |
+| Application unavailable | [Screenshot](docs/screenshots/failure-2-service-unreachable.png) |
+| Health endpoint recovered | [Screenshot](docs/screenshots/failure-3-service-recovered.png) |
 
-**Finding:** nothing restarted the container or notified me. Recovery was manual, because the container has no restart policy.
+**Observed limitation:** the container was not restarted automatically and no notification was generated. Recovery was manual; an automatic restart policy has not been configured.
 
-## Evidence
+## Implementation evidence
 
-| Stage | Screenshot |
+| Stage | Evidence |
 |---|---|
-| App running locally | [View](docs/screenshots/flask-app-running-locally.png) |
-| Local `/health` endpoint | [View](docs/screenshots/flask-health-endpoint.png) |
-| Local Docker build and run | [View](docs/screenshots/docker-build-and-run.png) |
-| CI run passing | [View](docs/screenshots/ci-pipeline-success.png) |
-| Terraform apply | [View](docs/screenshots/terraform-apply.png.png) |
-| EC2 instance running, 3/3 checks | [View](docs/screenshots/ec2-running.png) |
-| ECR image pulled and run on EC2 | [View](docs/screenshots/ecr-pull-and-run.png) |
-| CD run passing | [View](docs/screenshots/cd-deploy-success.png) |
-| Push, then remote check with SSM `docker ps` | [View](docs/screenshots/cicd-github-to-ec2-deployment.png.png) |
-| App live on EC2 | [View](docs/screenshots/live-on-ec2.png) |
-| CloudWatch log group | [View](docs/screenshots/cloudwatch-logs.png) |
+| Flask app running locally | [Screenshot](docs/screenshots/flask-app-running-locally.png) |
+| Local health endpoint | [Screenshot](docs/screenshots/flask-health-endpoint.png) |
+| Docker build and run | [Screenshot](docs/screenshots/docker-build-and-run.png) |
+| GitHub Actions CI success | [Screenshot](docs/screenshots/ci-pipeline-success.png) |
+| Terraform apply | [Screenshot](docs/screenshots/terraform-apply.png.png) |
+| EC2 instance and status checks | [Screenshot](docs/screenshots/ec2-running.png) |
+| ECR image pulled and run on EC2 | [Screenshot](docs/screenshots/ecr-pull-and-run.png) |
+| GitHub Actions deployment run | [Screenshot](docs/screenshots/cd-deploy-success.png) |
+| SSM remote deployment check | [Screenshot](docs/screenshots/cicd-github-to-ec2-deployment.png.png) |
+| Application running on EC2 | [Screenshot](docs/screenshots/live-on-ec2.png) |
+| CloudWatch log group | [Screenshot](docs/screenshots/cloudwatch-logs.png) |
 
-## What I learned
+## Key learning outcomes
 
-- **OIDC replaces stored keys.** GitHub gets short-lived credentials by assuming a role, and the trust policy limits which repo and branch can do it.
-- **Architecture must match.** The EC2 instance is arm64, so the CD workflow builds an arm64 image with QEMU and Buildx.
-- **Infrastructure as code is repeatable.** The whole stack is defined in Terraform, so it can be recreated with one `terraform apply`.
-- **Deploy without SSH.** SSM lets the pipeline run commands on the instance, so no port 22 or key pair is needed.
-- **Test for failure, not only success.** Stopping the container showed that nothing detects or recovers an outage yet.
+- Configured GitHub OIDC trust and IAM permissions to use short-lived AWS credentials instead of stored access keys.
+- Matched the Docker image architecture to the ARM64 EC2 instance using QEMU and Docker Buildx.
+- Used Terraform to define repeatable AWS infrastructure.
+- Used SSM for remote deployment without opening SSH access.
+- Tested a failure scenario and documented the difference between manual recovery and automated recovery.
 
-## Limitations and next steps
+## Current limitations and possible next steps
 
-| Limitation | Next step |
+| Current limitation | Possible improvement |
 |---|---|
-| Container has no restart policy | Run with `--restart unless-stopped` |
-| The CPU alarm has no notification action | Send it to an SNS topic |
-| Redeploys don't ship container logs to CloudWatch | Add the `awslogs` log driver to the `docker run` in CD |
-| Public IP changes on redeploy | Attach an Elastic IP |
-| Plain HTTP on port 5000, no load balancer | Put an ALB with HTTPS in front |
-| CD is triggered by hand | Trigger it after CI succeeds on `main` |
-| Image tag is `latest` only | Tag images with the commit SHA |
+| Container has no restart policy | Configure a Docker restart policy and test its behavior |
+| CloudWatch CPU alarm has no notification action | Add an SNS notification action |
+| Application container logs are not forwarded to CloudWatch | Configure the Docker `awslogs` log driver |
+| Public IP can change after replacement/redeployment | Use a stable endpoint, such as an Elastic IP or load balancer |
+| Application uses plain HTTP on port 5000 | Place an HTTPS-enabled Application Load Balancer in front |
+| Deployment workflow is manually triggered | Consider triggering deployment after successful CI on `main` |
+| Image uses the `latest` tag | Add immutable commit-SHA image tags |
+
+These are documented future improvements, not currently implemented features.
 
 ## Author
 
-**Anjana J** — Electronics & Communication Engineering, Jyothi Engineering College
-Aspiring Cloud Engineer | AWS · [GitHub](https://github.com/Anjana-108)
+**Anjana J**  
+B.Tech, Electronics & Communication Engineering — Jyothi Engineering College  
+[GitHub profile](https://github.com/Anjana-108)
