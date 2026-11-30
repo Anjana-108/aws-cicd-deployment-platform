@@ -61,8 +61,8 @@ I stopped the running container through SSM to simulate a service failure, confi
 | Test stage | Evidence |
 |---|---|
 | Container stopped and started | [Screenshot](docs/screenshots/failure-1-container-stopped.png) |
-| Application unavailable | [Screenshot](screenshots/failure-2-service-unreachable.png) |
-| Health endpoint recovered | [Screenshot](screenshots/failure-3-service-recovered.png) |
+| Application unavailable | [Screenshot](docs/screenshots/failure-2-service-unreachable.png) |
+| Health endpoint recovered | [Screenshot](docs/screenshots/failure-3-service-recovered.png) |
 
 **Observed limitation:** the container was not restarted automatically and no notification was generated. Recovery was manual; an automatic restart policy has not been configured.
 
@@ -70,17 +70,17 @@ I stopped the running container through SSM to simulate a service failure, confi
 
 | Stage | Evidence |
 |---|---|
-| Flask app running locally | [Screenshot](screenshots/flask-app-running-locally.png) |
-| Local health endpoint | [Screenshot](screenshots/flask-health-endpoint.png) |
-| Docker build and run | [Screenshot](screenshots/docker-build-and-run.png) |
-| GitHub Actions CI success | [Screenshot](screenshots/ci-pipeline-success.png) |
-| Terraform apply | [Screenshot](screenshots/terraform-apply.png.png) |
-| EC2 instance and status checks | [Screenshot](screenshots/ec2-running.png) |
-| ECR image pulled and run on EC2 | [Screenshot](screenshots/ecr-pull-and-run.png) |
-| GitHub Actions deployment run | [Screenshot](screenshots/cd-deploy-success.png) |
-| SSM remote deployment check | [Screenshot](screenshots/cicd-github-to-ec2-deployment.png.png) |
-| Application running on EC2 | [Screenshot](screenshots/live-on-ec2.png) |
-| CloudWatch log group | [Screenshot](screenshots/cloudwatch-logs.png) |
+| Flask app running locally | [Screenshot](docs/screenshots/flask-app-running-locally.png) |
+| Local health endpoint | [Screenshot](docs/screenshots/flask-health-endpoint.png) |
+| Docker build and run | [Screenshot](docs/screenshots/docker-build-and-run.png) |
+| GitHub Actions CI success | [Screenshot](docs/screenshots/ci-pipeline-success.png) |
+| Terraform apply | [Screenshot](docs/screenshots/terraform-apply.png.png) |
+| EC2 instance and status checks | [Screenshot](docs/screenshots/ec2-running.png) |
+| ECR image pulled and run on EC2 | [Screenshot](docs/screenshots/ecr-pull-and-run.png) |
+| GitHub Actions deployment run | [Screenshot](docs/screenshots/cd-deploy-success.png) |
+| SSM remote deployment check | [Screenshot](docs/screenshots/cicd-github-to-ec2-deployment.png.png) |
+| Application running on EC2 | [Screenshot](docs/screenshots/live-on-ec2.png) |
+| CloudWatch log group | [Screenshot](docs/screenshots/cloudwatch-logs.png) |
 
 ## Key learning outcomes
 
