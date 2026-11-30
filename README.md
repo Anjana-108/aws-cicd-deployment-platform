@@ -60,7 +60,7 @@ I stopped the running container through SSM to simulate a service failure, confi
 
 | Test stage | Evidence |
 |---|---|
-| Container stopped and started | [Screenshot](screenshots/failure-1-container-stopped.png) |
+| Container stopped and started | [Screenshot](docs/screenshots/failure-1-container-stopped.png) |
 | Application unavailable | [Screenshot](screenshots/failure-2-service-unreachable.png) |
 | Health endpoint recovered | [Screenshot](screenshots/failure-3-service-recovered.png) |
 
